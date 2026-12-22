@@ -1,0 +1,84 @@
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    width: 100%;
+}
+
+.label {
+    color: var(--color-text-primary);
+    font-size: var(--font-size-body-large);
+    font-weight: var(--font-weight-bold);
+}
+
+.input {
+    width: 100%;
+    min-height: 48px;
+
+    padding: 0 var(--space-4);
+
+    font-family: var(--font-family-body);
+    font-size: var(--font-size-body-default);
+    color: var(--color-text-primary);
+
+    background: var(--color-background-secondary);
+
+    border:
+        var(--border-width-thin)
+        solid
+        var(--color-border);
+
+    border-radius: var(--radius-md);
+
+    outline: none;
+
+    transition:
+        border-color 150ms ease,
+        box-shadow 150ms ease,
+        background-color 150ms ease;
+}
+
+.input::placeholder {
+    color: var(--color-text-secondary);
+}
+
+.input:hover {
+    border-color: color-mix(
+        in srgb,
+        var(--color-primary) 40%,
+        var(--color-border)
+    );
+}
+
+.input:focus {
+    border-color: var(--color-focus-ring);
+
+    box-shadow:
+        0 0 0 3px
+        color-mix(
+            in srgb,
+            var(--color-focus-ring) 18%,
+            transparent
+        );
+}
+
+.error {
+    border-color: var(--color-error);
+}
+
+.error:focus {
+    border-color: var(--color-error);
+
+    box-shadow:
+        0 0 0 3px
+        color-mix(
+            in srgb,
+            var(--color-error) 15%,
+            transparent
+        );
+}
+
+.errorMessage {
+    color: var(--color-error);
+    font-size: var(--font-size-body-default);
+}

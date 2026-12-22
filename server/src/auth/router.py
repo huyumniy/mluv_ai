@@ -9,10 +9,13 @@ from fastapi import (
     HTTPException,
     Request,
     Response,
+    Form
 )
+import hmac
+import hashlib
 from fastapi.responses import RedirectResponse
 from fastapi.security import OAuth2PasswordRequestForm
-
+from authlib.integrations.starlette_client import OAuthError
 from src.database import get_db
 from src.auth.security import (
     create_access_token,
@@ -27,6 +30,9 @@ from src.auth.security import (
     create_email_verification_token,
     set_refresh_cookie,
     oauth, get_client_ip,
+    consume_password_reset_token,
+    revoke_existing_refresh_tokens,
+    get_password_fingerprint,
 )
 from src.auth.limits import check_auth_limit
 from src.worker.tasks import (
@@ -71,6 +77,7 @@ def auth_status():
 def refresh_token(
     request: Request,
     response: Response,
+    db: DbSession
 ):
     token = request.cookies.get(
         "refresh_token"
@@ -83,10 +90,33 @@ def refresh_token(
         )
 
     payload = verify_refresh_token(token)
+    user = db.get(User, int(payload["sub"]))
+    if not user or not user.is_verified:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid user",
+        )
 
-    revoke_refresh_token(payload)
+    fingerprint = payload.get("pwd")
+
+    if not isinstance(fingerprint, str) or not hmac.compare_digest(
+        fingerprint,
+        get_password_fingerprint(user.password_hash),
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Session revoked",
+        )
+
+    if not revoke_refresh_token(payload):
+        raise HTTPException(
+            status_code=401,
+            detail="Refresh token already revoked or expired",
+        )
 
     user_id = int(payload["sub"])
+
+    remember_me = payload.get("remember_me", False) is True
 
     access_token = create_access_token(
         {
@@ -95,12 +125,16 @@ def refresh_token(
     )
 
     new_refresh_token = create_refresh_token(
-        user_id
+        user_id,
+        remember_me,
+        password_hash=user.password_hash,
+
     )
 
     set_refresh_cookie(
         response,
         new_refresh_token,
+        remember_me,
     )
 
     return {
@@ -167,6 +201,7 @@ def login(
         Depends(),
     ],
     db: DbSession,
+    remember_me: bool = Form(False),
 ):
 
     ip = get_client_ip(request)
@@ -197,8 +232,14 @@ def login(
     if not user.is_verified:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Email is not verified",
+            detail={
+                "code": "EMAIL_NOT_VERIFIED",
+                "message": "Email is not verified",
+                "email": user.email
+            },
         )
+
+    revoke_existing_refresh_tokens(request)
 
     access_token = create_access_token(
         {
@@ -207,12 +248,15 @@ def login(
     )
 
     refresh_token = create_refresh_token(
-        user.id
+        user.id,
+        remember_me,
+        password_hash=user.password_hash,
     )
 
     set_refresh_cookie(
         response,
         refresh_token,
+        remember_me
     )
 
     return {
@@ -229,6 +273,8 @@ def logout(
     request: Request,
     response: Response,
 ):
+    revoke_existing_refresh_tokens(request)
+
     token = request.cookies.get(
         "refresh_token"
     )
@@ -313,6 +359,11 @@ def reset_password(
             detail="Invalid reset token",
         )
 
+    consume_password_reset_token(
+        jti=payload["jti"],
+        user_id=user_id,
+    )
+
     user.password_hash = get_password_hash(
         data.new_password
     )
@@ -329,9 +380,16 @@ def verify_email(
     token: str,
     db: DbSession,
 ):
-    payload = verify_email_verification_token(
-        token
-    )
+    try:
+        payload = verify_email_verification_token(token)
+    except HTTPException as error:
+        if error.status_code != 401:
+            raise
+
+        return RedirectResponse(
+            url=f"{settings.frontend_url}/verify-email/failed",
+            status_code=303,
+        )
 
     user = db.get(
         User,
@@ -339,23 +397,19 @@ def verify_email(
     )
 
     if not user:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid verification token",
+        return RedirectResponse(
+            url=f"{settings.frontend_url}/verify-email/failed",
+            status_code=303,
         )
 
-    if user.is_verified:
-        return {
-            "message": "Email already verified",
-        }
+    if not user.is_verified:
+        user.is_verified = True
+        db.commit()
 
-    user.is_verified = True
-
-    db.commit()
-
-    return {
-        "message": "Email verified successfully",
-    }
+    return RedirectResponse(
+        url=f"{settings.frontend_url}/verify-email/success",
+        status_code=303,
+    )
 
 
 @router.post("/resend-verification")
@@ -368,9 +422,10 @@ def resend_verification(
 
     check_auth_limit(
         key=f"auth:resend-verification:{ip}",
-        limit=5,
-        ttl=600,
+        limit=1,
+        ttl=60,
     )
+
     user = service.get_by_email(
         db,
         data.email,
@@ -412,16 +467,26 @@ async def google_callback(
     request: Request,
     db: DbSession,
 ):
-    token = await oauth.google.authorize_access_token(
-        request
+    callback_url = (
+        f"{settings.frontend_url}/auth/google/callback"
     )
+
+    try:
+        token = await oauth.google.authorize_access_token(
+            request
+        )
+    except OAuthError:
+        return RedirectResponse(
+            url=f"{callback_url}?status=failed",
+            status_code=303,
+        )
 
     user_info = token["userinfo"]
 
     if not user_info.get("email_verified"):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Google email is not verified",
+        return RedirectResponse(
+            url=f"{callback_url}?status=failed",
+            status_code=303,
         )
 
     user = service.get_or_create_google_user(
@@ -429,20 +494,24 @@ async def google_callback(
         user_info=user_info,
     )
 
+    revoke_existing_refresh_tokens(request)
+
+
     refresh_token = create_refresh_token(
-        user.id
+        user.id,
+        remember_me=True,
+        password_hash=user.password_hash,
     )
 
     response = RedirectResponse(
-        url=(
-            f"{settings.frontend_url}"
-            "/auth/google/callback"
-        )
+        url=f"{callback_url}?status=success",
+        status_code=303,
     )
 
     set_refresh_cookie(
         response,
         refresh_token,
+        remember_me=True,
     )
 
     return response

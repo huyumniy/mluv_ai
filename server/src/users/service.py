@@ -55,9 +55,14 @@ def get_or_create_google_user(
         email,
     )
 
+    google_avatar = user_info.get("picture")
+
     if user:
         user.google_sub = google_sub
         user.is_verified = True
+
+        if not user.avatar_url:
+            user.avatar_url = google_avatar
 
         db.commit()
         db.refresh(user)
@@ -65,13 +70,14 @@ def get_or_create_google_user(
         return user
 
     username = f"{email.split('@')[0]}_{user_info['sub'][-6:]}"
-
+    
     user = User(
         email=email,
         username=username,
         password_hash=None,
         google_sub=google_sub,
         is_verified=True,
+        avatar_url=google_avatar
     )
 
     db.add(user)

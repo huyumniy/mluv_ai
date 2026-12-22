@@ -13,6 +13,7 @@ lib/
 include/
 
 .env
+.env.local
 .env.*
 vscode/
 .DS_Store

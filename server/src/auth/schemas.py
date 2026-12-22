@@ -1,4 +1,5 @@
 from pydantic import BaseModel, EmailStr
+from src.validators.password import Password
 
 
 class TokenResponse(BaseModel):
@@ -19,4 +20,4 @@ class ResendVerificationRequest(BaseModel):
 
 class ResetPasswordRequest(BaseModel):
     token: str
-    new_password: str
+    new_password: Password

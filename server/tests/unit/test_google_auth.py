@@ -212,6 +212,7 @@ def test_google_reuses_existing_user(
         email="test@gmail.com",
         is_verified=True,
         google_sub=None,
+        avatar="avatar"
     )
 
     monkeypatch.setattr(
@@ -250,6 +251,7 @@ def test_google_verifies_existing_user(
         email="test@gmail.com",
         is_verified=False,
         google_sub=None,
+        avatar_url="avatar"
     )
 
     monkeypatch.setattr(

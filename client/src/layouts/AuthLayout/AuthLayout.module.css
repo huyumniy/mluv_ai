@@ -1,0 +1,73 @@
+.authPage {
+    position: relative;
+    height: 100dvh;
+    overflow-y: auto;
+    overflow-x: hidden;    
+    background-color: var(--color-background);
+
+    background-image: url("/images/auth-background.png");
+    background-repeat: no-repeat;
+    background-position: left center;
+
+    background-size: auto min(100dvh, 1080px);
+}
+
+
+.authHeader {
+    display: flex;
+    align-items: center;
+
+    block-size: var(--layout-2xl);
+
+    padding-inline: var(--layout-lg);
+
+    z-index: 1;
+
+    img {
+        display: block;
+        height: 64px;
+        width: auto;
+    }
+}
+
+.authContent {
+    min-height: 0;
+
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+
+    padding:
+        var(--layout-lg)
+        var(--layout-md)
+        var(--layout-xl);
+
+    overflow-y: auto;
+}
+
+
+@media (width < 1200px) {
+    .authPage::after {
+        width: clamp(300px, 43vw, 500px);
+        opacity: 0.9;
+    }
+    .authHeader {
+        height: 96px;
+    }
+}
+
+
+@media (width < 768px) {
+    .authPage::after {
+        width: 330px;
+        height: 58vh;
+
+        left: -85px;
+
+        opacity: 0.55;
+    }
+
+    .authHeader {
+        height: 96px;
+    }
+}

@@ -1,0 +1,113 @@
+.form {
+    display: flex;
+    flex-direction: column;
+
+    width: 100%;
+    gap: var(--space-5);
+}
+
+.formError {
+    padding: var(--space-3) var(--space-4);
+
+    color: var(--color-error);
+    font-size: var(--font-size-body-small);
+
+    background:
+        color-mix(
+            in srgb,
+            var(--color-error) 8%,
+            transparent
+        );
+
+    border-radius: var(--radius-sm);
+}
+
+.actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+
+    width: 100%;
+
+    font-size: var(--font-size-body-small);
+}
+
+.rememberMe {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+
+    white-space: nowrap;
+}
+
+.rememberMe input {
+    width: 16px;
+    height: 16px;
+
+    margin: 0;
+
+    accent-color: var(--color-primary);
+
+    cursor: pointer;
+}
+
+.rememberMe label {
+    color: var(--color-text-secondary);
+
+    cursor: pointer;
+    user-select: none;
+}
+
+.actions a {
+    flex-shrink: 0;
+
+    color: var(--color-primary-300);
+    font-weight: var(--font-weight-medium);
+
+    text-decoration: none;
+    white-space: nowrap;
+
+    transition: color 150ms ease;
+}
+
+.actions a:hover {
+    color: var(--color-primary);
+    text-decoration: underline;
+}
+
+.signButton {
+    display: flex;
+    inline-size: 100%;
+    font-weight: var(--font-weight-bold);
+    font-size: var(--font-size-body-large);
+}
+
+.action {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: var(--font-size-body-large);
+    gap: var(--space-2);
+
+    span {
+        color: var(--color-text-primary);
+    }
+}
+
+.action a {
+    flex-shrink: 0;
+
+    color: var(--color-primary-300);
+    font-weight: var(--font-weight-medium);
+
+    text-decoration: none;
+    white-space: nowrap;
+
+    transition: color 150ms ease;
+}
+
+.action a:hover {
+    color: var(--color-primary);
+    text-decoration: underline;
+}

@@ -18,6 +18,10 @@ import { CreateLessonPhrasesPage } from "@/pages/CreateLessonPhrasesPage";
 import { CreateLessonFlow } from "@/layouts/DashboardLayout/create-lesson-flow";
 import { LessonPage } from "@/pages/LessonPage.tsx";
 import { LessonDetailsPage } from "@/pages/LessonDetailsPage";
+import { GoogleCallbackPage } from "@/pages/GoogleCallbackPage";
+import { ResetPasswordPage, ResetPasswordSuccessPage } from "@/pages/ResetPasswordPage";
+import { VerificationFailedPage, VerificationSuccessPage, VerifyEmailPage } from "@/pages/VerifyEmailPage";
+import { ForgotPasswordPage } from "@/pages/ForgotPasswordPage";
 
 export const router = createBrowserRouter([
   {
@@ -41,6 +45,34 @@ export const router = createBrowserRouter([
       {
         path: "/register",
         element: <RegisterPage />,
+      },
+      {
+        path: "/auth/google/callback",
+        element: <GoogleCallbackPage />,
+      },
+      {
+        path: "/forgot-password",
+        element: <ForgotPasswordPage />
+      },
+      {
+        path: "/reset-password",
+        element: <ResetPasswordPage />
+      },
+      {
+        path: "/reset-password/success",
+        element: <ResetPasswordSuccessPage />,
+      },
+      {
+        path: "/verify-email",
+        element: <VerifyEmailPage />
+      },
+      {
+          path: "/verify-email/success",
+          element: <VerificationSuccessPage />,
+      },
+      {
+          path: "/verify-email/failed",
+          element: <VerificationFailedPage />,
       },
     ],
   },

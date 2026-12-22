@@ -1,0 +1,30 @@
+.form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+
+    width: 100%;
+    text-align: left;
+}
+
+.resendButton {
+    width: 100%;
+}
+
+.error,
+.success {
+    margin: 0;
+
+    font-size: var(--font-size-body-small);
+    line-height: var(--line-height-body);
+    text-align: center;
+    white-space: pre-line;
+}
+
+.error {
+    color: var(--color-error, #c9504b);
+}
+
+.success {
+    color: var(--color-success, #348454);
+}

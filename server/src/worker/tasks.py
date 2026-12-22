@@ -150,7 +150,7 @@ def send_password_reset_email_task(
     token: str,
 ):
     url = (
-        f"{settings.backend_url}"
+        f"{settings.frontend_url}"
         f"/reset-password?token={token}"
     )
 

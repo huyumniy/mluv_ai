@@ -1,4 +1,7 @@
 from datetime import datetime
+from pydantic import field_serializer
+from src.config import settings
+from src.validators.password import Password
 
 from pydantic import (
     BaseModel,
@@ -10,11 +13,7 @@ from pydantic import (
 
 class UserCreate(BaseModel):
     email: EmailStr
-
-    password: str = Field(
-        min_length=8,
-        max_length=128,
-    )
+    password: Password
 
     username: str = Field(
         min_length=2,
@@ -27,6 +26,23 @@ class UserResponse(BaseModel):
     email: EmailStr
     username: str
     created_at: datetime
+    avatar_url: str | None = None
+
+    @field_serializer("avatar_url")
+    def serialize_avatar_url(
+        self,
+        avatar_url: str | None,
+    ) -> str | None:
+        if not avatar_url:
+            return None
+
+        if avatar_url.startswith(("https://", "http://")):
+            return avatar_url
+
+        return (
+            f"{settings.backend_url.rstrip('/')}"
+            f"/media/{avatar_url.lstrip('/')}"
+        )
 
     model_config = ConfigDict(
         from_attributes=True,

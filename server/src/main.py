@@ -9,6 +9,7 @@ from src.payments.router import router as payments_router
 from src.folders.router import router as folders_router
 from fastapi.staticfiles import StaticFiles
 from src.storage import UPLOAD_DIR
+from pathlib import Path
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 from src.config import settings

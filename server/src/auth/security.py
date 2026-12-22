@@ -1,11 +1,13 @@
 import os
 from pathlib import Path
-from fastapi import HTTPException, status, Response
+from fastapi import HTTPException, status, Response, Request
 from datetime import (
     datetime,
     timedelta,
     timezone,
 )
+import hmac
+import hashlib
 from src.config import settings
 import jwt
 from jwt import PyJWTError, ExpiredSignatureError
@@ -45,18 +47,37 @@ redis = Redis.from_url(
     os.environ["REDIS_URL"]
 )
 
+def get_password_fingerprint(password_hash: str | None) -> str:
+    return hmac.new(
+        SECRET_KEY.encode(),
+        f"password-version:{password_hash or ''}".encode(),
+        hashlib.sha256,
+    ).hexdigest()
+
+
 def set_refresh_cookie(
     response: Response,
     refresh_token: str,
+    remember_me: bool = False
 ):
+
+    response.delete_cookie(
+        key="refresh_token",
+        path="/",
+    )
+
     response.set_cookie(
         key="refresh_token",
         value=refresh_token,
         httponly=True,
         secure=not settings.debug,
         samesite="lax",
-        max_age=60 * 60 * 24 * 30,
         path="/auth",
+        max_age=(
+            REFRESH_TOKEN_EXPIRE_DAYS * 86400
+            if remember_me
+            else None
+        ),
     )
 
 def get_client_ip(request) -> str:
@@ -72,6 +93,29 @@ def is_refresh_token_revoked(
     return bool(redis.exists(f"auth:refresh:{jti}"))
 
 
+def revoke_existing_refresh_tokens(
+    request: Request,
+) -> None:
+    for header in request.headers.getlist("cookie"):
+        for item in header.split(";"):
+            name, _, token = item.strip().partition("=")
+
+            if name != "refresh_token" or not token:
+                continue
+
+            try:
+                payload = verify_refresh_token(
+                    token.strip('"')
+                )
+            except HTTPException as error:
+                if error.status_code != 401:
+                    raise
+
+                continue
+
+            revoke_refresh_token(payload)
+
+
 def revoke_refresh_token(
     payload: dict,
 ):
@@ -82,8 +126,17 @@ def revoke_refresh_token(
 
     ttl = exp - now
 
-    if ttl > 0:
-        redis.setex(f"auth:refresh:{jti}", ttl ,"revoked")
+    if ttl <= 0:
+        return False
+
+    result = redis.set(
+        f"auth:refresh:{jti}",
+        "revoked",
+        ex=ttl,
+        nx=True,
+    )
+
+    return bool(result)
 
 
 def verify_password(plain_password, hashed_password):
@@ -105,13 +158,15 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None):
     return encoded_jwt
 
 
-def create_refresh_token(user_id: int):
+def create_refresh_token(user_id: int, remember_me: bool = False, *, password_hash: str | None):
     now = datetime.now(timezone.utc)
 
     payload = {
         "sub": str(user_id),
         "type": "refresh",
         "jti": str(uuid4()),
+        "remember_me": remember_me,
+        "pwd": get_password_fingerprint(password_hash),
         "iat": now,
         "exp": now + timedelta(
             days=REFRESH_TOKEN_EXPIRE_DAYS
@@ -212,18 +267,57 @@ def verify_refresh_token(
 def create_password_reset_token(
     user_id: int,
 ) -> str:
+    print("Creating password reset token")
+    jti = str(uuid4())
+
     now = datetime.now(timezone.utc)
 
-    payload = {"sub": str(user_id),"type": "password_reset", "iat": now, "exp": now + timedelta(
+    payload = {"jti": jti, "sub": str(user_id),"type": "password_reset", "iat": now, "exp": now + timedelta(
             minutes=PASSWORD_RESET_TOKEN_EXPIRE_MINUTES
         ),
     }
 
-    return jwt.encode(
+    token = jwt.encode(
         payload,
         SECRET_KEY,
         algorithm=JWT_ALGORITHM,
     )
+
+    key = f"auth:password_reset:{jti}"
+
+
+    result = redis.set(
+        key,
+        str(user_id),
+        ex=PASSWORD_RESET_TOKEN_EXPIRE_MINUTES*60,
+    )
+
+    print("Redis SET result:", result)
+    print("Redis key exists:", redis.exists(key))
+    print("Redis key TTL:", redis.ttl(key))
+
+    return token
+
+
+def consume_password_reset_token(
+    jti: str,
+    user_id: int,
+) -> None:
+    key = f"auth:password_reset:{jti}"
+
+    result = redis.getdel(key)
+
+    if result is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Password reset token expired or already used",
+        )
+
+    if int(result) != user_id:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid password reset token",
+        )
 
 
 def verify_password_reset_token(
@@ -236,6 +330,12 @@ def verify_password_reset_token(
             raise HTTPException(
                 status_code=401,
                 detail="Invalid token type",
+            )
+        
+        if not data.get("jti"):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid refresh token",
             )
 
         if not data.get("sub"):

@@ -49,8 +49,7 @@ export function Sidebar({ className }: SidebarProps) {
     >
       <aside className={styles.sidebar}>
         <div className={styles.logo}>
-          <img src="/images/logo.png" alt="logo" />
-          <span className={styles.logoText}>mluv</span>
+          {isCollapsed ? <img src="/images/logo-icon.png" alt="logo" /> : <img src="/images/logo-white.png" alt="logo" />}
         </div>
         <nav className={styles.content}>
           {pages.map((page, idx) => (

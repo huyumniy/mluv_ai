@@ -14,18 +14,37 @@ UPLOAD_DIR.mkdir(
 def get_lesson_directory(
     lesson_id: int,
 ) -> Path:
-    folder = (
+    directory = (
         UPLOAD_DIR
         / "lessons"
         / str(lesson_id)
     )
 
-    folder.mkdir(
+    directory.mkdir(
         parents=True,
         exist_ok=True,
     )
 
-    return folder
+    return directory
+
+
+def get_lesson_file_path(
+    lesson_id: int,
+    filename: str,
+) -> Path:
+    return (
+        get_lesson_directory(lesson_id)
+        / filename
+    )
+
+
+def get_lesson_file_key(
+    lesson_id: int,
+    filename: str,
+) -> str:
+    return (
+        f"lessons/{lesson_id}/{filename}"
+    )
 
 def save_file(
     file: UploadFile,
