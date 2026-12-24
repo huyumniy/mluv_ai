@@ -140,6 +140,9 @@ async def test_google_callback_redirects_to_frontend(
 ):
     db = MagicMock()
     request = MagicMock()
+    mock_create_refresh_token = MagicMock(
+        return_value="refresh-token",
+    )
 
     google_response = {
         "userinfo": {
@@ -160,6 +163,7 @@ async def test_google_callback_redirects_to_frontend(
     user = SimpleNamespace(
         id=42,
         email="test@gmail.com",
+        password_hash=None,
         is_verified=True,
     )
 
@@ -172,7 +176,7 @@ async def test_google_callback_redirects_to_frontend(
     monkeypatch.setattr(
         auth_router,
         "create_refresh_token",
-        lambda user_id: "refresh-token",
+        mock_create_refresh_token,
     )
 
     set_cookie = MagicMock()
@@ -188,16 +192,23 @@ async def test_google_callback_redirects_to_frontend(
         db=db,
     )
 
-    assert result.status_code == 307
+    assert result.status_code == 303
 
     assert result.headers["location"] == (
         f"{auth_router.settings.frontend_url}"
-        "/auth/google/callback"
+        "/auth/google/callback?status=success"
     )
 
     set_cookie.assert_called_once_with(
         result,
         "refresh-token",
+        remember_me=True,
+    )
+
+    mock_create_refresh_token.assert_called_once_with(
+        user.id,
+        remember_me=True,
+        password_hash=user.password_hash,
     )
 
 
@@ -212,7 +223,7 @@ def test_google_reuses_existing_user(
         email="test@gmail.com",
         is_verified=True,
         google_sub=None,
-        avatar="avatar"
+        avatar_url="avatar"
     )
 
     monkeypatch.setattr(
@@ -334,10 +345,14 @@ async def test_google_callback_rejects_unverified_email(
         ),
     )
 
-    with pytest.raises(HTTPException) as exc:
-        await auth_router.google_callback(
-            request=request,
-            db=db,
-        )
+    result = await auth_router.google_callback(
+        request=request,
+        db=db,
+    )
 
-    assert exc.value.status_code == 400
+    assert result.status_code == 303
+    
+    assert result.headers["location"] == (
+        f"{auth_router.settings.frontend_url}"
+        "/auth/google/callback?status=failed"
+    )

@@ -2,9 +2,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from src.users.models import User
 from src.auth.security import get_password_hash, verify_password
-from src.users.schemas import UserCreate, UserResponse
-from fastapi import status, HTTPException
-
+from src.users.schemas import UserCreate, UserUpdate
+from fastapi import status, HTTPException, UploadFile
+from src.storage import save_avatar, delete_local_avatar
+from src.validators.avatar import validate_avatar
 
 def get_all(db: Session) -> list[User]:
     statement = select(User)
@@ -12,6 +13,79 @@ def get_all(db: Session) -> list[User]:
     return list(
         db.scalars(statement).all()
     )
+
+def update(
+    db: Session,
+    user: User,
+    data: UserUpdate,
+) -> User:
+    if data.password is not None:
+        if (
+            not data.current_password
+            or not user.password_hash
+            or not verify_password(
+                data.current_password,
+                user.password_hash,
+            )
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="Incorrect current password",
+            )
+
+        user.password_hash = get_password_hash(data.password)
+
+    if data.username is not None and data.username != user.username:
+        existing_user = get_by_username(db, data.username)
+
+        if existing_user:
+            raise HTTPException(
+                status_code=409,
+                detail="Username already exists",
+            )
+
+        user.username = data.username
+
+    db.commit()
+    db.refresh(user)
+
+    return user
+
+
+def update_avatar(
+    db: Session,
+    user: User,
+    file: UploadFile,
+) -> User:
+    old_avatar = user.avatar_url
+    new_avatar = save_avatar(validate_avatar(file))
+
+    try:
+        user.avatar_url = new_avatar
+        db.commit()
+
+    except Exception:
+        db.rollback()
+        delete_local_avatar(new_avatar)
+        raise
+
+    delete_local_avatar(old_avatar)
+
+    db.refresh(user)
+
+    return user
+
+
+def delete_avatar(
+    db: Session,
+    user: User,
+) -> None:
+    old_avatar = user.avatar_url
+
+    user.avatar_url = None
+    db.commit()
+
+    delete_local_avatar(old_avatar)
 
 
 def get_by_username(

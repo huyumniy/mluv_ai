@@ -1,7 +1,11 @@
 from pathlib import Path
-from uuid import uuid4
+from uuid import uuid4, UUID
 
 from fastapi import UploadFile
+
+import logging
+
+logger = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 UPLOAD_DIR = BASE_DIR / "uploads"
@@ -10,6 +14,43 @@ UPLOAD_DIR.mkdir(
     parents=True,
     exist_ok=True,
 )
+
+def save_avatar(content: bytes) -> str:
+    filename = f"{uuid4()}.webp"
+
+    folder = UPLOAD_DIR / "avatars"
+    folder.mkdir(parents=True, exist_ok=True)
+
+    path = folder / filename
+    path.write_bytes(content)
+
+    return f"avatars/{filename}"
+
+
+def delete_local_avatar(key: str | None) -> None:
+    if not key:
+        return
+
+    path = Path(key)
+
+    if path.parent != Path("avatars"):
+        return
+
+    try:
+        UUID(path.stem)
+    except ValueError:
+        return
+
+    if path.suffix.lower() not in {".jpg", ".jpeg", ".png", ".webp"}:
+        return
+
+    try:
+        (UPLOAD_DIR / "avatars" / path.name).unlink(
+            missing_ok=True,
+        )
+    except OSError:
+        logger.exception("Failed to delete avatar")
+
 
 def get_lesson_directory(
     lesson_id: int,

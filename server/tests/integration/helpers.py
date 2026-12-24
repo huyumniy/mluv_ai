@@ -190,7 +190,7 @@ async def register_user(
     *,
     email: str = "alice@example.com",
     username: str = "alice",
-    password: str = "password123",
+    password: str = "password123password123",
     verify: bool = True,
 ):
     response = await client.post(
@@ -217,7 +217,11 @@ async def register_user(
             },
         )
 
-        assert verify_response.status_code == 200
+        assert verify_response.status_code == 303, verify_response.text
+
+        assert verify_response.headers["location"].endswith(
+            "/verify-email/success"
+        )
 
     return response.json()
 
@@ -252,7 +256,7 @@ async def login_user(
     client: AsyncClient,
     *,
     username: str = "alice",
-    password: str = "password123",
+    password: str = "password123password123",
 ) -> str:
     response = await client.post(
         "/auth/login",
@@ -271,7 +275,7 @@ async def get_authenticated_client(
     client: AsyncClient,
     *,
     username: str = "alice",
-    password: str = "password123",
+    password: str = "password123password123",
 ) -> AuthClient:
     token = await login_user(
         client,

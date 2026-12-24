@@ -47,7 +47,7 @@ async def test_login_with_wrong_password_returns_401(
         json={
             "username": "alice",
             "email": "alice@example.com",
-            "password": "password123",
+            "password": "password123password123",
         },
     )
 
@@ -70,7 +70,7 @@ async def test_login_with_non_existing_user_returns_401(
         "/auth/login",
         data={
             "username": "does-not-exist",
-            "password": "password123",
+            "password": "password123password123",
         },
     )
 

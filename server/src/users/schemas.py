@@ -16,10 +16,19 @@ class UserCreate(BaseModel):
     password: Password
 
     username: str = Field(
-        min_length=2,
-        max_length=100,
+        min_length=4,
+        max_length=32,
     )
 
+class UserUpdate(BaseModel):
+    password: Password | None = None
+    current_password: str | None = None
+
+    username: str | None = Field(
+        default=None,
+        min_length=4,
+        max_length=32,
+    )
 
 class UserResponse(BaseModel):
     id: int

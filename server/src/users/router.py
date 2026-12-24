@@ -4,9 +4,14 @@ from sqlalchemy.orm import Session
 from fastapi import APIRouter, status, Depends, HTTPException, UploadFile, File
 from src.database import get_db
 from src.auth.dependencies import CurrentUser
-from src.users.schemas import UserResponse
+from src.users.schemas import UserResponse, UserUpdate
 from uuid import uuid4
+from io import BytesIO
+from starlette.datastructures import Headers
+from src.users import service
+from src.auth.limits import check_auth_limit
 from src.storage import save_file, get_file_url
+from src.validators.avatar import validate_avatar
 
 router = APIRouter(
     prefix="/users",
@@ -36,39 +41,50 @@ def get_me(
     return current_user
 
 
-@router.put("/me/avatar")
+@router.patch(
+    "/me",
+    response_model=UserResponse,
+)
+def update_me(
+    db: DbSession,
+    data: UserUpdate,
+    current_user: CurrentUser,
+):
+    if data.password is not None:
+        check_auth_limit(
+            key=f"auth:change-password:{current_user.id}",
+            limit=5,
+            ttl=300,
+        )
+    
+    result = service.update(
+        db,
+        current_user,
+        data,
+    )
+
+    return result
+
+
+@router.put(
+    "/me/avatar",
+    response_model=UserResponse,
+)
 def update_avatar(
     db: DbSession,
     current_user: CurrentUser,
-    file: UploadFile
+    file: UploadFile,
 ):
-    allowed_types = {
-        "image/jpeg",
-        "image/png",
-        "image/webp",
-    }
-
-    if file.content_type not in allowed_types:
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid image format",
-        )
-
-    avatar_key = save_file(
-        file,
-        "avatars",
+    check_auth_limit(
+        key=f"auth:avatar:{current_user.id}",
+        limit=5,
+        ttl=300,
     )
-
-    current_user.avatar_url = avatar_key
-
-    db.commit()
-    db.refresh(current_user)
-
-    return {
-        "avatar_url": get_file_url(
-            current_user.avatar_url
-        )
-    }
+    return service.update_avatar(
+        db,
+        current_user,
+        file,
+    )
 
 
 @router.delete(
@@ -79,5 +95,9 @@ def delete_avatar(
     current_user: CurrentUser,
     db: DbSession,
 ):
-    current_user.avatar_url = None
-    db.commit()
+    check_auth_limit(
+        key=f"auth:avatar:{current_user.id}",
+        limit=5,
+        ttl=300,
+    )
+    service.delete_avatar(db, current_user)
